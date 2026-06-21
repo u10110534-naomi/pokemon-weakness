@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>寶可夢弱點查詢</title>
+  <meta name="description" content="查詢寶可夢弱點、特性與進化鏈" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="寶可夢弱點" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #ffffff; --bg2: #f5f5f5; --bg3: #ececec;
+      --text: #1a1a1a; --text2: #555; --text3: #999;
+      --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+      --info-bg: #e8f0fe; --info-text: #1a56c4;
+      --danger-bg: #fdecea; --danger-text: #c0392b;
+      --warn-text: #b7770a;
+      --radius: 10px; --radius-lg: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e; --bg2: #2c2c2e; --bg3: #3a3a3c;
+        --text: #f2f2f7; --text2: #aeaeb2; --text3: #636366;
+        --border: rgba(255,255,255,0.12); --border2: rgba(255,255,255,0.22);
+        --info-bg: #1c3461; --info-text: #6fa3ef;
+        --danger-bg: #3b1515; --danger-text: #f87171;
+        --warn-text: #fbbf24;
+      }
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; }
+    .app { display: flex; flex-direction: column; min-height: 100dvh; max-width: 600px; margin: 0 auto; }
+
+    header { padding: 16px 16px 0; position: sticky; top: 0; background: var(--bg); z-index: 10; padding-top: env(safe-area-inset-top, 16px); }
+    header h1 { font-size: 20px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+    header h1 span { font-size: 22px; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .search-row input {
+      flex: 1; height: 44px; padding: 0 14px; border-radius: var(--radius);
+      border: 1px solid var(--border2); background: var(--bg2); color: var(--text);
+      font-size: 16px; outline: none;
+    }
+    .search-row input:focus { border-color: #3b82f6; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: var(--radius); border: 1px solid var(--border2);
+      background: var(--bg2); cursor: pointer; display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; font-size: 20px; transition: background 0.15s;
+    }
+    .icon-btn:active { background: var(--bg3); transform: scale(0.95); }
+    .icon-btn.listening { background: var(--danger-bg); border-color: var(--danger-text); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+    .search-btn {
+      height: 44px; padding: 0 18px; border-radius: var(--radius); border: none;
+      background: #3b82f6; color: #fff; font-size: 15px; font-weight: 500; cursor: pointer;
+    }
+    .search-btn:active { background: #2563eb; transform: scale(0.97); }
+    .hint { font-size: 12px; color: var(--text3); min-height: 16px; padding-bottom: 6px; }
+    .hint.active { color: var(--danger-text); }
+
+    .suggestions { background: var(--bg); border: 1px solid var(--border2); border-radius: var(--radius-lg); overflow: hidden; margin: 0 16px 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+    .sug-item { padding: 10px 14px; display: flex; align-items: center; gap: 10px; cursor: pointer; border-bottom: 0.5px solid var(--border); font-size: 15px; }
+    .sug-item:last-child { border-bottom: none; }
+    .sug-item:active { background: var(--bg2); }
+    .sug-img { width: 36px; height: 36px; image-rendering: pixelated; }
+
+    main { flex: 1; padding: 0 16px 32px; padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px)); }
+    .loading { text-align: center; padding: 3rem 1rem; color: var(--text2); font-size: 15px; }
+    .empty { text-align: center; padding: 4rem 1rem; }
+    .empty .icon { font-size: 64px; margin-bottom: 12px; }
+    .empty p { color: var(--text2); font-size: 15px; line-height: 1.6; }
+
+    .card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; }
+    .poke-header { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .poke-img { width: 88px; height: 88px; image-rendering: pixelated; }
+    .poke-name { font-size: 24px; font-weight: 600; }
+    .poke-no { font-size: 13px; color: var(--text3); margin: 2px 0 6px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag { font-size: 13px; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
+
+    .section-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin: 14px 0 8px; }
+    .weakness-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+    .w-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: var(--radius); font-size: 13px; font-weight: 500; }
+
+    .stats-grid { display: flex; flex-direction: column; gap: 7px; }
+    .stat-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .stat-name { color: var(--text2); width: 38px; flex-shrink: 0; }
+    .stat-bar-bg { flex: 1; height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+    .stat-bar { height: 100%; border-radius: 3px; }
+    .stat-val { width: 28px; text-align: right; font-weight: 500; }
+
+    .ability-list { display: flex; flex-direction: column; gap: 6px; }
+    .ability-item { padding: 10px 12px; background: var(--bg2); border-radius: var(--radius); }
+    .ability-name { font-weight: 500; font-size: 14px; }
+    .hidden-badge { font-size: 10px; background: var(--info-bg); color: var(--info-text); padding: 2px 7px; border-radius: 10px; margin-left: 6px; vertical-align: middle; }
+    .ability-desc { font-size: 12px; color: var(--text2); margin-top: 4px; line-height: 1.5; }
+
+    .evo-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .evo-mon { display: flex; flex-direction: column; align-items: center; cursor: pointer; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg2); min-width: 72px; }
+    .evo-mon:active { background: var(--bg3); transform: scale(0.96); }
+    .evo-mon.active { border-color: #3b82f6; background: var(--info-bg); }
+    .evo-mon img { width: 52px; height: 52px; image-rendering: pixelated; }
+    .evo-mon span { font-size: 12px; margin-top: 3px; color: var(--text); text-align: center; }
+    .evo-arrow { color: var(--text3); font-size: 16px; }
+
+    .install-banner {
+      margin: 8px 16px; padding: 12px 14px; background: var(--info-bg); border-radius: var(--radius-lg);
+      display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--info-text);
+    }
+    .install-banner button { margin-left: auto; padding: 6px 14px; border-radius: var(--radius); border: 1px solid var(--info-text); background: transparent; color: var(--info-text); font-size: 13px; cursor: pointer; flex-shrink: 0; }
+    .install-banner .close-btn { margin-left: 6px; background: none; border: none; cursor: pointer; color: var(--info-text); font-size: 18px; padding: 0; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><span>⚡</span> 寶可夢弱點查詢</h1>
+    <div class="search-row">
+      <input type="text" id="search" placeholder="輸入或說出寶可夢名字..." autocomplete="off" inputmode="search" />
+      <button class="icon-btn" id="mic-btn" aria-label="語音搜尋" onclick="toggleVoice()">🎙️</button>
+      <button class="search-btn" onclick="doSearch()">搜尋</button>
+    </div>
+    <div class="hint" id="hint"></div>
+  </header>
+
+  <div id="install-banner" class="install-banner" style="display:none">
+    <span>📲</span>
+    <span>加到主畫面，隨時離線使用</span>
+    <button id="install-btn" onclick="installApp()">安裝</button>
+    <button class="close-btn" onclick="document.getElementById('install-banner').style.display='none'" aria-label="關閉">×</button>
+  </div>
+
+  <div id="suggestions" class="suggestions" style="display:none; position:sticky; top:110px; z-index:9; margin-top:-4px;"></div>
+
+  <main>
+    <div id="result">
+      <div class="empty">
+        <div class="icon">🔍</div>
+        <p>輸入寶可夢名字<br>查詢弱點、特性與進化鏈</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const TYPE_COLORS = {
+  normal:'#A8A878',fire:'#F08030',water:'#6890F0',electric:'#F8D030',grass:'#78C850',
+  ice:'#98D8D8',fighting:'#C03028',poison:'#A040A0',ground:'#E0C068',flying:'#A890F0',
+  psychic:'#F85888',bug:'#A8B820',rock:'#B8A038',ghost:'#705898',dragon:'#7038F8',
+  dark:'#705848',steel:'#B8B8D0',fairy:'#EE99AC'
+};
+const TYPE_ZH = {
+  normal:'一般',fire:'火',water:'水',electric:'電',grass:'草',ice:'冰',fighting:'格鬥',
+  poison:'毒',ground:'地面',flying:'飛行',psychic:'超能力',bug:'蟲',rock:'岩石',
+  ghost:'幽靈',dragon:'龍',dark:'惡',steel:'鋼',fairy:'妖精'
+};
+
+let POKEMON_ZH = {};
+let allPokemon = [];
+let recognition = null;
+let isListening = false;
+let deferredPrompt = null;
+let searchTimer;
+let namesReady = false;
+let namesResolve = null;
+let namesPromise = new Promise(r => { namesResolve = r; });
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').style.display = 'flex';
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-banner').style.display = 'none';
+});
+function installApp() {
+  if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(() => { deferredPrompt = null; document.getElementById('install-banner').style.display = 'none'; }); }
+}
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+function initVoice() {
+  if (!SpeechRecognition) { document.getElementById('mic-btn').style.opacity = '0.4'; return; }
+  recognition = new SpeechRecognition();
+  recognition.lang = 'zh-TW';
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 5;
+  recognition.onstart = () => { isListening = true; document.getElementById('mic-btn').classList.add('listening'); setHint('正在聆聽，請說出寶可夢名字...', true); };
+  recognition.onresult = e => {
+    const result = e.results[e.results.length-1];
+    const alts = Array.from({length: result.length}, (_,i) => result[i].transcript.trim()).filter(Boolean);
+    // 優先使用能直接在緩存中找到的候選詞
+    const matched = namesReady ? alts.find(a => findInCache(a)) : null;
+    const best = matched || alts[0];
+    document.getElementById('search').value = best;
+    setHint('聽到：「' + best + '」' + (matched && matched !== alts[0] ? '（已修正）' : ''), true);
+    if (result.isFinal) { stopListening(); setTimeout(doSearch, 300); }
+  };
+  recognition.onerror = e => { stopListening(); const m={' not-allowed':'請允許麥克風權限','no-speech':'沒有偵測到聲音','network':'網路錯誤'}; setHint(m[e.error]||'辨識錯誤：'+e.error, true); };
+  recognition.onend = stopListening;
+}
+function toggleVoice() {
+  if (!recognition) { setHint('此瀏覽器不支援語音（建議使用 Chrome）', true); return; }
+  isListening ? stopListening() : recognition.start();
+}
+function stopListening() {
+  isListening = false;
+  document.getElementById('mic-btn').classList.remove('listening');
+  try { recognition && recognition.stop(); } catch(e) {}
+  setTimeout(() => setHint(''), 2500);
+}
+function setHint(msg, active=false) {
+  const el = document.getElementById('hint');
+  el.textContent = msg;
+  el.className = 'hint' + (active ? ' active' : '');
+}
+
+async function loadNames() {
+  try {
+    const r = await fetch('./names.json');
+    POKEMON_ZH = await r.json();
+  } catch(e) {}
+  namesReady = true;
+  if (namesResolve) { namesResolve(); namesResolve = null; }
+}
+
+async function loadList() {
+  try {
+    const r = await fetch('https://pokeapi.co/api/v2/pokemon?limit=1025');
+    const d = await r.json();
+    allPokemon = d.results;
+  } catch(e) {}
+}
+
+async function loadZhNames(ids) {
+  await namesPromise;
+  const missing = ids.filter(id => !Object.values(POKEMON_ZH).find(v => v.id == id));
+  if (!missing.length) return;
+  await Promise.all(missing.map(id =>
+    fetch('https://pokeapi.co/api/v2/pokemon-species/' + id).then(r=>r.json()).then(d => {
+      const zh = d.names.find(n=>n.language.name==='zh-hant') || d.names.find(n=>n.language.name==='zh-hans');
+      const en = d.names.find(n=>n.language.name==='en');
+      POKEMON_ZH[d.name] = { zh: zh?.name || d.name, en: en?.name || d.name, id: d.id };
+    }).catch(()=>{})
+  ));
+}
+
+document.getElementById('search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => showSuggestions(e.target.value), 250);
+});
+document.getElementById('search').addEventListener('keydown', e => { if (e.key==='Enter') { document.getElementById('suggestions').style.display='none'; doSearch(); } });
+
+async function showSuggestions(query) {
+  const sug = document.getElementById('suggestions');
+  if (!query.trim()) { sug.style.display='none'; return; }
+  const q = query.toLowerCase().trim();
+  let matches = [];
+  for (const [name, info] of Object.entries(POKEMON_ZH)) {
+    if (info.zh.includes(query) || info.en.toLowerCase().includes(q) || name.toLowerCase().includes(q)) {
+      matches.push({name,...info});
+      if (matches.length >= 8) break;
+    }
+  }
+  if (matches.length < 4 && allPokemon.length) {
+    const extra = allPokemon.filter(p=>p.name.includes(q)&&!POKEMON_ZH[p.name]).slice(0,5);
+    if (extra.length) { await loadZhNames(extra.map(p=>p.url.split('/').at(-2))); extra.forEach(p=>{ if(POKEMON_ZH[p.name]) matches.push({name:p.name,...POKEMON_ZH[p.name]}); }); }
+  }
+  if (!matches.length) { sug.style.display='none'; return; }
+  sug.innerHTML = matches.map(m=>`<div class="sug-item" onclick="selectPokemon('${m.name}')"><img class="sug-img" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${m.id}.png" alt="${m.zh}"/><span>${m.zh}</span><span style="color:var(--text3);font-size:12px;margin-left:4px">${m.en}</span><span style="color:var(--text3);font-size:12px;margin-left:auto">#${String(m.id).padStart(4,'0')}</span></div>`).join('');
+  sug.style.display = 'block';
+}
+
+async function selectPokemon(name) {
+  document.getElementById('search').value = POKEMON_ZH[name]?.zh || name;
+  document.getElementById('suggestions').style.display = 'none';
+  document.getElementById('search').blur();
+  await loadPokemon(name);
+}
+
+function charSimilarity(a, b) {
+  if (!a || !b) return 0;
+  const len = Math.max(a.length, b.length);
+  if (len === 0) return 1;
+  let matches = 0;
+  const minLen = Math.min(a.length, b.length);
+  for (let i = 0; i < minLen; i++) if (a[i] === b[i]) matches++;
+  return matches / len;
+}
+
+function findInCache(q) {
+  const ql = q.toLowerCase();
+  for (const [name, info] of Object.entries(POKEMON_ZH)) {
+    if (info.zh === q || info.en.toLowerCase() === ql || name.toLowerCase() === ql) return name;
+  }
+  for (const [name, info] of Object.entries(POKEMON_ZH)) {
+    if (info.zh.includes(q)) return name;
+  }
+  // 模糊比對：找相似度最高的名稱（至少 50% 字元位置相符）
+  let best = null, bestScore = 0;
+  for (const [name, info] of Object.entries(POKEMON_ZH)) {
+    const score = charSimilarity(q, info.zh);
+    if (score > bestScore && score >= 0.5) { bestScore = score; best = name; }
+  }
+  return best;
+}
+
+async function doSearch() {
+  const q = document.getElementById('search').value.trim();
+  if (!q) return;
+  document.getElementById('suggestions').style.display = 'none';
+
+  if (!namesReady) {
+    document.getElementById('result').innerHTML = '<div class="loading">⏳ 名稱資料載入中，請稍候...</div>';
+    await namesPromise;
+  }
+
+  let match = findInCache(q);
+
+  if (!match && allPokemon.length) {
+    const found = allPokemon.find(p => p.name.toLowerCase() === q.toLowerCase() || p.name.toLowerCase().includes(q.toLowerCase()));
+    if (found) { await loadZhNames([found.url.split('/').at(-2)]); match = found.name; }
+  }
+
+  if (match) await loadPokemon(match);
+  else document.getElementById('result').innerHTML = `<div class="empty"><div class="icon">😕</div><p>找不到「${q}」<br>請試試英文名稱或換個關鍵字</p></div>`;
+}
+
+async function loadPokemon(name) {
+  document.getElementById('result').innerHTML = '<div class="loading">⏳ 載入中...</div>';
+  window.scrollTo({top:0,behavior:'smooth'});
+  try {
+    const [pokeRes, specRes] = await Promise.all([
+      fetch('https://pokeapi.co/api/v2/pokemon/'+name).then(r=>r.json()),
+      fetch('https://pokeapi.co/api/v2/pokemon-species/'+name).then(r=>r.json())
+    ]);
+    const types = pokeRes.types.map(t=>t.type.name);
+    const id = pokeRes.id;
+    const zhName = specRes.names.find(n=>n.language.name==='zh-hant')?.name || specRes.names.find(n=>n.language.name==='zh-hans')?.name || name;
+    POKEMON_ZH[name] = {zh:zhName, en:pokeRes.name, id};
+    const typeData = await Promise.all(types.map(t=>fetch('https://pokeapi.co/api/v2/type/'+t).then(r=>r.json())));
+    const weaknesses = calcWeaknesses(typeData);
+    const evoRes = await fetch(specRes.evolution_chain.url).then(r=>r.json());
+    const evoChain = flattenEvo(evoRes.chain);
+    await loadZhNames(evoChain.map(e=>e.url.split('/').at(-2)));
+    const abilityData = await Promise.all(pokeRes.abilities.map(a=>fetch(a.ability.url).then(r=>r.json())));
+    renderPokemon({pokeRes, specRes, types, weaknesses, evoChain, abilityData, zhName, id, stats:pokeRes.stats});
+  } catch(e) {
+    document.getElementById('result').innerHTML = '<div class="loading">⚠️ 載入失敗，請檢查網路後重試</div>';
+  }
+}
+
+function calcWeaknesses(typeDataArr) {
+  const mult = {}; Object.keys(TYPE_COLORS).forEach(t=>mult[t]=1);
+  typeDataArr.forEach(td => {
+    td.damage_relations.double_damage_from.forEach(t=>mult[t.name]*=2);
+    td.damage_relations.half_damage_from.forEach(t=>mult[t.name]*=0.5);
+    td.damage_relations.no_damage_from.forEach(t=>mult[t.name]=0);
+  }); return mult;
+}
+function flattenEvo(chain, r=[]) {
+  r.push({name:chain.species.name, url:chain.species.url.replace('pokemon-species','pokemon')});
+  if (chain.evolves_to?.length) chain.evolves_to.forEach(e=>flattenEvo(e,r)); return r;
+}
+function statColor(v) { return v>=100?'#78C850':v>=70?'#6890F0':v>=45?'#F8D030':'#F08030'; }
+
+function renderPokemon({pokeRes, specRes, types, weaknesses, evoChain, abilityData, zhName, id, stats}) {
+  const genus = specRes.genera?.find(g=>g.language.name==='zh-hant')?.genus || specRes.genera?.find(g=>g.language.name==='zh-hans')?.genus || specRes.genera?.find(g=>g.language.name==='en')?.genus || '';
+  const weak4x=[], weak2x=[], half=[], immune=[];
+  Object.entries(weaknesses).forEach(([t,m])=>{ if(m===0)immune.push(t); else if(m<=0.5)half.push({t,m}); else if(m===2)weak2x.push(t); else if(m===4)weak4x.push(t); });
+  const typeTags = types.map(t=>`<span class="tag" style="background:${TYPE_COLORS[t]}22;color:${TYPE_COLORS[t]};border:1px solid ${TYPE_COLORS[t]}55">${TYPE_ZH[t]||t}</span>`).join('');
+  const wGrid = (arr,m) => arr.map(t=>`<div class="w-item" style="background:${TYPE_COLORS[t]}18;border:1px solid ${TYPE_COLORS[t]}44"><span style="color:${TYPE_COLORS[t]}">${TYPE_ZH[t]||t}</span><span style="color:${TYPE_COLORS[t]}">×${m}</span></div>`).join('');
+  const halfGrid = half.map(({t,m})=>`<div class="w-item" style="background:var(--bg2);border:1px solid var(--border)"><span style="color:var(--text2)">${TYPE_ZH[t]||t}</span><span style="color:var(--text2)">×${m}</span></div>`).join('');
+  const immuneGrid = immune.map(t=>`<div class="w-item" style="background:var(--bg2);border:1px solid var(--border)"><span style="color:var(--text3)">${TYPE_ZH[t]||t}</span><span style="color:var(--text3)">×0</span></div>`).join('');
+  const evoHtml = evoChain.map(e=>{const info=POKEMON_ZH[e.name]; const eid=info?.id||e.url.split('/').at(-2); return `<div class="evo-mon${e.name===pokeRes.name?' active':''}" onclick="selectPokemon('${e.name}')"><img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${eid}.png" alt="${info?.zh||e.name}"/><span>${info?.zh||e.name}</span></div>`;});
+  const evoRow = evoHtml.reduce((a,b)=>a+`<span class="evo-arrow">→</span>`+b);
+  const abHtml = abilityData.map((ad,i)=>{
+    const isH=pokeRes.abilities[i].is_hidden;
+    const zhN=ad.names.find(n=>n.language.name==='zh-hant')?.name||ad.names.find(n=>n.language.name==='zh-hans')?.name||ad.name;
+    const fl=ad.flavor_text_entries?.find(f=>f.language.name==='zh-hant')||ad.flavor_text_entries?.find(f=>f.language.name==='zh-hans')||ad.flavor_text_entries?.find(f=>f.language.name==='en');
+    return `<div class="ability-item"><div class="ability-name">${zhN}${isH?'<span class="hidden-badge">隱藏特性</span>':''}</div>${fl?`<div class="ability-desc">${fl.flavor_text.replace(/\n/g,' ')}</div>`:''}</div>`;
+  }).join('');
+  const sNames={hp:'HP',attack:'攻擊',defense:'防御','special-attack':'特攻','special-defense':'特防',speed:'速度'};
+  const statsHtml = stats.map(s=>`<div class="stat-row"><span class="stat-name">${sNames[s.stat.name]||s.stat.name}</span><div class="stat-bar-bg"><div class="stat-bar" style="width:${Math.min(100,s.base_stat/255*100)}%;background:${statColor(s.base_stat)}"></div></div><span class="stat-val">${s.base_stat}</span></div>`).join('');
+
+  document.getElementById('result').innerHTML = `
+    <div class="card">
+      <div class="poke-header">
+        <img class="poke-img" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png" alt="${zhName}"/>
+        <div><div class="poke-name">${zhName}</div><div class="poke-no">#${String(id).padStart(4,'0')} ${genus}</div><div class="tags">${typeTags}</div></div>
+      </div>
+      ${weak4x.length?`<div class="section-label">弱點 ×4</div><div class="weakness-grid">${wGrid(weak4x,4)}</div>`:''}
+      ${weak2x.length?`<div class="section-label">弱點 ×2</div><div class="weakness-grid">${wGrid(weak2x,2)}</div>`:''}
+      ${half.length?`<div class="section-label">耐性</div><div class="weakness-grid">${halfGrid}</div>`:''}
+      ${immune.length?`<div class="section-label">無效</div><div class="weakness-grid">${immuneGrid}</div>`:''}
+      <div class="section-label">基礎數值</div><div class="stats-grid">${statsHtml}</div>
+      <div class="section-label">特性</div><div class="ability-list">${abHtml}</div>
+      ${evoChain.length>1?`<div class="section-label">進化鏈</div><div class="evo-chain">${evoRow}</div>`:''}
+    </div>`;
+}
+
+loadNames(); loadList(); initVoice();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
